@@ -45,7 +45,8 @@ input[type=file]:focus-visible+label{outline:3px solid var(--clay);outline-offse
 label.btn{margin:0}.stack>label.btn{margin-top:10px}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
 
-.stage{background:var(--stage)}
+.stage{background:var(--stage);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.look:not([hidden]){display:flex;gap:8px;margin:0 0 14px}.look button{min-height:44px;padding:8px;font-size:15px;background:var(--card);color:var(--ink);border:1px solid var(--line)}.look button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .offline{color:var(--bad)}
 input[type=password]{width:100%;min-height:50px;padding:10px 14px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
 .field{margin-bottom:14px}
@@ -128,7 +129,7 @@ async function home() {
     el('button', {textContent: 'New scan', onclick: () => newScan()}),
     r.scans.length ? el('ul', {className: 'scans'}, ...r.scans.map(s =>
       el('li', {}, el('button', {onclick: () => open(s.id)}, el('b', {textContent: s.name}), el('span', {textContent: stateText(s)}))))) : null,
-    el('p', {className: 'small dim', style: 'margin:20px 0 0', textContent: '3D Scan v2'}),
+    el('p', {className: 'small dim', style: 'margin:20px 0 0', textContent: '3D Scan v3'}),
     el('button', {className: 'text small', textContent: 'Sign out', onclick: async () => { try { await api('logout'); } catch {} door(); }}));
   (async () => { await wait(15000); if (turn === mine && !document.hidden) home(); })();
 }
@@ -436,7 +437,10 @@ function model(s) {
   const unit = el('select', {id: 'unit'}, el('option', {value: 1, textContent: 'mm'}), el('option', {value: 25.4, textContent: 'in'}));
   const size = el('p', {className: 'small dim'}), err = el('div');
   const save = el('button', {textContent: 'Save STL'}), set = el('button', {textContent: 'Set size'});
-  let file = null, mine;
+  let file = null, mine, paint3d = null, view = 'photo';
+  const looks = el('div', {className: 'look', hidden: true});
+  const look = v => { view = v; paint3d?.(v); for (const b of looks.children) b.ariaPressed = String(b.dataset.v === v); };
+  for (const [v, t] of [['photo', 'Photo colors'], ['gaps', 'Missed areas'], ['plain', 'Shape only']]) { const b = el('button', {textContent: t, onclick: () => look(v)}); b.dataset.v = v; looks.append(b); }
   const draw = () => {
     const z = s.size;
     save.style.display = z ? '' : 'none'; set.className = z ? 'plain' : ''; set.textContent = z ? 'Change size' : 'Set size';
@@ -472,27 +476,36 @@ function model(s) {
     try { s = await api('size', {id: s.id, measure: measure.value, mm: v}); draw(); } catch (e) { err.append(problem(e)); }
   };
   if (s.size) { measure.value = s.size.measure; num.value = +s.size.mm.toFixed(2); }
-  mine = show(back(), el('h1', {textContent: s.name}), stage,
+  mine = show(back(), el('h1', {textContent: s.name}), stage, looks,
+    r.used < r.photos * .7 ? el('p', {className: 'note', textContent: `Only ${r.used} of ${r.photos} photos could be lined up, which hurts the shape. Walk slower, and put newspaper under the object.`}) : null,
     r.solid ? null : el('p', {className: 'note', textContent: 'This model has gaps. Most slicers can repair them, but check the preview before printing.'}),
-    r.guessed >= 1 ? el('p', {className: 'note small key'}, el('i'), el('span', {textContent: `Red areas (${Math.round(r.guessed)}% of the surface) weren't scanned well, so their shape is a guess. If the object hasn't moved, add photos of those spots and rebuild.`})) : null,
+    r.guessed >= 1 ? el('p', {className: 'note small key'}, el('i'), el('span', {textContent: `${Math.round(r.guessed)}% of the surface wasn't scanned well, so its shape is a guess. Tap Missed areas to see it in red. If the object hasn't moved, add photos of those spots and rebuild.`})) : null,
     el('div', {className: 'row'}, el('div', {}, el('label', {htmlFor: 'measure', textContent: 'Measured'}), measure), el('div', {}, el('label', {htmlFor: 'mm', textContent: 'Size'}), num), el('div', {}, el('label', {htmlFor: 'unit', textContent: 'Unit'}), unit)),
     size, err, el('div', {className: 'stack'}, save, set),
     el('p', {className: 'small dim', style: 'margin-top:20px', textContent: `Built from ${r.used} of ${r.photos} photos in ${Math.max(1, Math.round(r.seconds / 60))} min.`}),
-    el('button', {className: 'text', textContent: 'Add photos and rebuild', onclick: () => newScan(s)}), remove(s));
+    el('button', {className: 'text', textContent: 'Add photos and rebuild', onclick: () => newScan(s)}), el('button', {className: 'text', style: 'display:block', textContent: 'Build again with the same photos', onclick: () => rebuild(s.id)}), remove(s));
   draw();
-  viewer(stage, `api.php?a=file&what=preview&id=${s.id}&v=${s.built}`, mine);
+  viewer(stage, `api.php?a=file&what=preview&id=${s.id}&v=${s.built}`, mine, p => { paint3d = p; looks.hidden = false; look(view); });
 }
-async function viewer(stage, url, mine) {
+async function viewer(stage, url, mine, colored) {
   try {
     const T = await import('./viewer.js');
-    const geo = await new T.STLLoader().loadAsync(url);
+    const got = await fetch(url);
+    if (!got.ok || (got.headers.get('Content-Type') || '').includes('json')) throw new Error('no preview');
+    const buf = await got.arrayBuffer(), isPly = new TextDecoder().decode(new Uint8Array(buf, 0, 3)) === 'ply';
+    let geo;
+    if (isPly) {
+      const load = new T.PLYLoader(); load.setCustomPropertyNameMapping({gap: ['gap']});
+      geo = load.parse(buf); geo.computeVertexNormals();
+    } else geo = new T.STLLoader().parse(buf); // models made before photo colors
     if (turn !== mine) return;
     geo.computeBoundingSphere();
     const {center: c, radius: R} = geo.boundingSphere;
     const ren = new T.WebGLRenderer({antialias: true, alpha: true});
     ren.setPixelRatio(Math.min(devicePixelRatio, 2));
     const scene = new T.Scene(), cam = new T.PerspectiveCamera(35, 1, R / 50, R * 50);
-    const mesh = new T.Mesh(geo, new T.MeshStandardMaterial(geo.hasColors ? {vertexColors: true, roughness: .75} : {color: 0xd98a4e, roughness: .75}));
+    const photo = isPly && geo.getAttribute('color').clone();
+    const mesh = new T.Mesh(geo, new T.MeshStandardMaterial(geo.hasColors || isPly ? {vertexColors: true, roughness: .75} : {color: 0xd98a4e, roughness: .75}));
     mesh.position.copy(c).negate();
     const turntable = new T.Group(); turntable.add(mesh); turntable.rotation.x = -Math.PI / 2; scene.add(turntable);
     scene.add(new T.HemisphereLight(0xffffff, 0x667770, 1.6));
@@ -502,6 +515,15 @@ async function viewer(stage, url, mine) {
     ctl.enablePan = false; ctl.minDistance = R * 1.3; ctl.maxDistance = R * 8;
     const paint = () => ren.render(scene, cam);
     const fit = () => { const w = stage.clientWidth, h = stage.clientHeight; ren.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); paint(); };
+    if (isPly) colored(v => {
+      const c = geo.getAttribute('color'), g = geo.getAttribute('gap');
+      for (let i = 0; i < c.count; i++) {
+        if (v === 'gaps' && g.getX(i)) c.setXYZ(i, .74, .018, .011);
+        else if (v === 'photo') c.setXYZ(i, photo.getX(i), photo.getY(i), photo.getZ(i));
+        else c.setXYZ(i, .69, .255, .077);
+      }
+      c.needsUpdate = true; paint();
+    });
     ctl.addEventListener('change', paint);
     stage.append(ren.domElement);
     const ro = new ResizeObserver(fit); ro.observe(stage);
