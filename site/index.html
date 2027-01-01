@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>3D Scan</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="3D Scan">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{color-scheme:light dark;--bg:#e9edeb;--card:#fbfcfb;--ink:#15211d;--dim:#54635d;--line:#c9d2ce;--go:#0b6b52;--go-ink:#fff;--bad:#a4321f;--stage:#d5dcd9;--clay:#d98a4e}
+@media (prefers-color-scheme:dark){:root{--bg:#101614;--card:#19221f;--ink:#e8efec;--dim:#9aaba4;--line:#2f3c37;--go:#4cc39d;--go-ink:#06231a;--bad:#ff9a85;--stage:#1f2a26}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:8px 0 6px;overflow-wrap:anywhere}
+h2{font-size:19px;margin:28px 0 8px}
+p{margin:0 0 14px}.dim{color:var(--dim)}.small{font-size:15px}
+button,.btn{display:block;width:100%;min-height:52px;padding:13px 18px;border:0;border-radius:12px;background:var(--go);color:var(--go-ink);font-family:inherit;font-size:17px;line-height:1.4;font-weight:600;text-align:center;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.45}
+.plain{background:none;color:var(--go);border:1px solid var(--line)}
+.text{background:none;color:var(--go);width:auto;padding:10px 0;min-height:44px;text-align:left}
+.danger{color:var(--bad)}
+:focus-visible{outline:3px solid var(--clay);outline-offset:2px}
+ul.scans{list-style:none;margin:20px 0 0;padding:0;border-radius:14px;overflow:hidden;background:var(--card)}
+ul.scans li+li{border-top:1px solid var(--line)}
+ul.scans button{background:none;color:var(--ink);font-weight:400;text-align:left;border-radius:0;display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+ul.scans b{font-weight:600;overflow-wrap:anywhere}ul.scans span{color:var(--dim);font-size:15px;flex:none}
+label{display:block;font-weight:600;margin:0 0 6px}
+input[type=text],input[type=number],select{width:100%;min-height:50px;padding:10px 14px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px}
+ol{padding-left:22px;margin:0 0 20px}li{margin-bottom:6px}
+.row{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px;margin-bottom:12px}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:18px 0 10px}
+.bar i{display:block;height:100%;background:var(--clay);width:0;transition:width .5s}
+.stage{height:min(52vh,420px);background:var(--stage);border-radius:16px;overflow:hidden;margin:14px 0;touch-action:none;position:relative}
+.stage canvas{display:block}
+.note{background:var(--card);border-radius:12px;padding:14px 16px;margin:0 0 16px}
+.stack>*+*{margin-top:10px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+input[type=file]:focus-visible+label{outline:3px solid var(--clay);outline-offset:2px}
+label.btn{margin:0}.stack>label.btn{margin-top:10px}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+
+.stage{background:var(--stage)}
+.offline{color:var(--bad)}
+input[type=password]{width:100%;min-height:50px;padding:10px 14px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
+.field{margin-bottom:14px}
+.cam{position:fixed;inset:0;background:#000;color:#fff;z-index:5;overflow:hidden;user-select:none;-webkit-user-select:none}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam .top,.cam .bottom{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:rgba(0,0,0,.5)}
+.cam .top{top:0;padding-top:calc(12px + env(safe-area-inset-top))}
+.cam .bottom{bottom:0;padding-bottom:calc(16px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 88px 1fr}
+.cam button{width:auto;min-width:72px;background:none;color:#fff;padding:12px}
+.cam .hint{position:absolute;left:16px;right:16px;bottom:calc(150px + env(safe-area-inset-bottom));text-align:center;font-weight:600;font-size:20px;line-height:1.3}
+.cam .hint span{display:inline-block;background:rgba(0,0,0,.62);padding:10px 16px;border-radius:14px}
+.cam .go{width:88px;height:88px;min-width:0;border-radius:50%;padding:0;background:conic-gradient(var(--clay) var(--p,0%),rgba(255,255,255,.35) 0);display:grid;place-items:center;justify-self:center}
+.cam .go i{width:70px;height:70px;border-radius:50%;background:#fff;color:#111;display:grid;place-items:center;font-style:normal;font-size:16px;font-weight:600}
+.cam .done{justify-self:end;font-weight:600}
+.cam .flash{position:absolute;inset:0;border:6px solid var(--clay);opacity:0;pointer-events:none}
+.cam .flash.on{animation:f .3s}@keyframes f{from{opacity:1}to{opacity:0}}
+.cam .map{position:absolute;right:12px;top:calc(84px + env(safe-area-inset-top));width:148px;height:148px;border-radius:50%;background:rgba(0,0,0,.55)}
+.key{display:flex;gap:8px;align-items:center}.key i{width:14px;height:14px;border-radius:4px;background:#e0241b;flex:none}
+.cam .count{font-variant-numeric:tabular-nums;font-weight:600}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script type="module">
+
+const app = document.getElementById('app');
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.filter(k => k != null));
+  return n;
+};
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function api(a, data = {}, blob) {
+  const body = new FormData();
+  body.append('a', a);
+  for (const k in data) body.append(k, data[k]);
+  if (blob) body.append('f', blob, 'part.bin');
+  let r, j;
+  try { r = await fetch('api.php', {method: 'POST', headers: {'X-Scan': '1'}, body}); }
+  catch { throw Object.assign(new Error('No connection. Check your signal and try again.'), {retry: true}); }
+  try { j = await r.json(); }
+  catch { throw Object.assign(new Error(`The website didn't answer properly (code ${r.status}).`), {retry: true}); }
+  if (j.login) { door(); throw new Error('Sign in first.'); }
+  if (j.err) throw Object.assign(new Error(j.err), j);
+  return j;
+}
+let cleanup = () => {}, turn = 0;
+function show(...kids) { const c = cleanup; cleanup = () => {}; c(); turn++; app.replaceChildren(...kids.filter(k => k != null)); scrollTo(0, 0); return turn; }
+const back = () => el('button', {className: 'text', textContent: '‹ All scans', onclick: home});
+const problem = e => el('p', {className: 'note danger', role: 'alert', textContent: e.message});
+
+/* ---- signing in ---- */
+async function door() {
+  let me;
+  try { me = await api('me'); } catch (e) { show(el('h1', {textContent: '3D Scan'}), problem(e), el('button', {textContent: 'Try again', onclick: door})); return; }
+  if (me.in) return home();
+  const pw = el('input', {type: 'password', id: 'pw', autocomplete: me.setup ? 'new-password' : 'current-password', required: true});
+  const code = el('input', {type: 'text', id: 'code', autocapitalize: 'none', autocomplete: 'off', required: true});
+  const err = el('div', {ariaLive: 'polite'}), btn = el('button', {textContent: me.setup ? 'Create password' : 'Sign in'});
+  const form = el('form', {}, me.setup ? el('div', {className: 'field'}, el('label', {htmlFor: 'code', textContent: 'Setup code'}), code) : null,
+    el('label', {htmlFor: 'pw', textContent: me.setup ? 'New password (8 or more characters)' : 'Password'}), pw, err, btn);
+  form.onsubmit = async ev => {
+    ev.preventDefault(); err.replaceChildren(); btn.disabled = true;
+    try { await api(me.setup ? 'setup' : 'login', {password: pw.value, code: code.value}); home(); }
+    catch (e) { err.append(problem(e)); } finally { btn.disabled = false; }
+  };
+  show(el('h1', {textContent: '3D Scan'}), el('p', {className: 'dim', textContent: me.setup ? 'First time here. Create the password you\'ll use on your phone.' : 'Turn a real object into an STL file.'}), form);
+}
+
+/* ---- list ---- */
+const stateText = s => ({new: s.files ? 'Not built yet' : 'Empty', queued: 'Waiting', working: s.percent + '%', failed: 'Needs attention', done: 'Ready'})[s.state];
+const offline = () => el('p', {className: 'small offline', textContent: 'Your Lenovo isn\'t connected right now. You can still scan, and it will build the model when it\'s back on.'});
+async function home() {
+  let r;
+  try { r = await api('list'); }
+  catch (e) { if (e.login) return; show(el('h1', {textContent: '3D Scan'}), problem(e), el('button', {textContent: 'Try again', onclick: home})); return; }
+  const mine = show(
+    el('h1', {textContent: '3D Scan'}),
+    r.online ? el('p', {className: 'dim', textContent: 'Your Lenovo is connected and ready.'}) : offline(),
+    el('button', {textContent: 'New scan', onclick: () => newScan()}),
+    r.scans.length ? el('ul', {className: 'scans'}, ...r.scans.map(s =>
+      el('li', {}, el('button', {onclick: () => open(s.id)}, el('b', {textContent: s.name}), el('span', {textContent: stateText(s)}))))) : null,
+    el('p', {className: 'small dim', style: 'margin:20px 0 0', textContent: '3D Scan v2'}),
+    el('button', {className: 'text small', textContent: 'Sign out', onclick: async () => { try { await api('logout'); } catch {} door(); }}));
+  (async () => { await wait(15000); if (turn === mine && !document.hidden) home(); })();
+}
+
+/* ---- new scan ---- */
+const tips = () => el('ol', {},
+  el('li', {textContent: 'Put the object on a patterned surface, like newspaper, in bright, even light.'}),
+  el('li', {textContent: 'Leave room to walk all the way around it. Don\'t move it while you scan.'}),
+  el('li', {textContent: 'Stay about an arm\'s length away, so it fills most of the screen and stays sharp.'}));
+
+function picker(onpick, text) {
+  const input = el('input', {type: 'file', id: 'pick', accept: 'image/*,video/*', multiple: true});
+  input.onchange = () => input.files.length && onpick([...input.files]);
+  return [input, el('label', {className: 'btn plain', htmlFor: 'pick', textContent: text})];
+}
+
+function newScan(scan) {
+  const name = el('input', {type: 'text', id: 'name', maxLength: 60, placeholder: 'Bracket, figurine, knob…', autocomplete: 'off'});
+  const err = el('div');
+  const begin = async then => {
+    err.replaceChildren();
+    try { then(scan || await api('new', {name: name.value.trim() || 'Scan ' + new Date().toLocaleDateString()})); }
+    catch (e) { err.replaceChildren(problem(e)); }
+  };
+  show(back(), el('h1', {textContent: scan ? 'Add photos' : 'New scan'}), scan ? el('p', {className: 'dim', textContent: scan.name}) : null, tips(),
+    scan ? null : el('div', {className: 'field'}, el('label', {htmlFor: 'name', textContent: 'What is it?'}), name), err,
+    el('div', {className: 'stack'},
+      el('button', {textContent: 'Scan with camera', onclick: () => begin(camera)}),
+      ...picker(files => begin(s => { const q = new Sender(s); files.forEach(f => q.add(f)); sending(s, q); }), 'Use photos or video I already have')),
+    el('p', {className: 'small dim', style: 'margin-top:14px', textContent: 'Shiny, clear and plain one-color objects scan badly. A dusting of dry shampoo or chalk helps.'}));
+}
+
+/* ---- sending: one file at a time, in small pieces, and it waits out a bad signal ---- */
+const PIECE = 1500000;
+async function shrink(file) { // full-size iPhone photos are far bigger than the model needs
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const k = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = el('canvas', {width: Math.round(im.naturalWidth * k), height: Math.round(im.naturalHeight * k)});
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .93));
+    c.width = c.height = 0;
+    return b;
+  } catch { return null; } finally { URL.revokeObjectURL(url); }
+}
+class Sender {
+  constructor(scan) { this.scan = scan; this.list = []; this.sent = 0; this.total = 0; this.part = 0; this.error = null; this.trouble = false; this.stamp = Date.now().toString(36); this.onchange = () => {}; }
+  add(blob, cam) { this.list.push({blob, cam, n: this.total++}); this.run(); }
+  get idle() { return !this.list.length; }
+  async run() {
+    if (this.busy) return;
+    this.busy = true; this.error = null;
+    try {
+      while (this.list.length) {
+        const it = this.list[0];
+        let b = it.blob, ext = 'jpg';
+        if (!it.cam) {
+          const given = ((b.name || '').match(/\.([a-z0-9]+)$/i) || [, ''])[1].toLowerCase();
+          const video = b.type.startsWith('video') || ['mov', 'mp4', 'm4v'].includes(given);
+          const small = video ? null : await shrink(b);
+          if (small) b = small; else ext = given || (video ? 'mov' : 'jpg');
+        }
+        await this.file(b, `${it.cam ? 'c' : 'p'}${this.stamp}-${String(it.n).padStart(4, '0')}.${ext}`);
+        this.list.shift(); this.sent++; this.part = 0; this.onchange();
+      }
+    } catch (e) { this.error = e; }
+    this.busy = false; this.onchange();
+  }
+  async file(b, name) {
+    let off = 0, tries = 0;
+    while (true) {
+      const end = Math.min(b.size, off + PIECE);
+      try {
+        await api('piece', {id: this.scan.id, name, off, last: end === b.size ? 1 : 0}, b.slice(off, end));
+        this.trouble = false; tries = 0; off = end; this.part = off / b.size; this.onchange();
+        if (off >= b.size) return;
+      } catch (e) {
+        if (Number.isInteger(e.have)) { off = Math.min(e.have, off); if (tries++ < 5) continue; }
+        if (!e.retry || tries++ > 40) throw e;
+        this.trouble = true; this.onchange();
+        await wait(Math.min(10000, 1000 * tries));
+      }
+    }
+  }
+}
+let awake;
+const stayAwake = async () => { try { awake = await navigator.wakeLock?.request('screen'); } catch {} };
+const letSleep = () => { awake?.release?.().catch(() => {}); awake = null; };
+
+function sending(scan, q) {
+  const fill = el('i'), line = el('p', {className: 'dim', role: 'status'}), err = el('div');
+  const mine = show(el('h1', {textContent: scan.name}), el('div', {className: 'bar'}, fill), line,
+    el('p', {className: 'small dim', textContent: 'Keep this screen open until the upload finishes.'}), err);
+  stayAwake(); cleanup = letSleep;
+  let building = false;
+  q.onchange = async () => {
+    if (turn !== mine) return;
+    fill.style.width = 100 * (q.sent + q.part) / Math.max(1, q.total) + '%';
+    line.textContent = q.trouble ? 'Weak signal. Still trying…' : `Uploading ${Math.min(q.sent + 1, q.total)} of ${q.total}`;
+    if (q.error) { err.replaceChildren(problem(q.error), el('button', {textContent: 'Carry on uploading', onclick: () => { err.replaceChildren(); q.run(); }})); return; }
+    if (q.idle && !q.busy && !building) {
+      building = true;
+      try { await api('build', {id: scan.id}); if (turn === mine) open(scan.id); }
+      catch (e) { building = false; err.replaceChildren(problem(e), el('button', {textContent: 'Try again', onclick: () => q.onchange()})); }
+    }
+  };
+  q.onchange();
+}
+
+/* ---- coverage map: which directions the object has been photographed from ----
+   The object is in the middle and you are at the bottom, so a gap on the left means walk left. */
+const RINGS = [{n: 24, need: 1, in: .7, out: .97}, {n: 16, need: 1, in: .4, out: .66}, {n: 1, need: 3, in: 0, out: .36}];
+class Coverage {
+  constructor() {
+    this.hits = RINGS.map(k => new Array(k.n).fill(0)); this.now = null;
+    this.canvas = el('canvas', {className: 'map', width: 296, height: 296, role: 'img', ariaLabel: 'Map of the sides scanned so far'});
+    this.canvas.style.display = 'none';
+    this.hear = e => {
+      if (e.alpha == null || e.beta == null || e.gamma == null) return;
+      const q = Math.PI / 180, a = e.alpha * q, b = e.beta * q, g = e.gamma * q;
+      // where the back camera points: the reverse of the screen's outward direction
+      const x = -(Math.cos(a) * Math.sin(g) + Math.sin(a) * Math.sin(b) * Math.cos(g));
+      const y = -(Math.sin(a) * Math.sin(g) - Math.cos(a) * Math.sin(b) * Math.cos(g));
+      const down = Math.asin(Math.max(-1, Math.min(1, Math.cos(b) * Math.cos(g)))) / q;
+      this.now = {az: (Math.atan2(x, y) + 2 * Math.PI) % (2 * Math.PI), ring: down > 65 ? 2 : down > 32 ? 1 : 0};
+      if (this.canvas.style.display) this.canvas.style.display = '';
+    };
+  }
+  async start() { // the iPhone asks permission, and only straight from a tap
+    try { if (window.DeviceOrientationEvent?.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') return; } catch { return; }
+    addEventListener('deviceorientation', this.hear);
+  }
+  stop() { removeEventListener('deviceorientation', this.hear); }
+  cell() { const n = RINGS[this.now.ring].n; return Math.floor(this.now.az / (2 * Math.PI) * n) % n; }
+  get wanted() { return !!this.now && this.hits[this.now.ring][this.cell()] < RINGS[this.now.ring].need; }
+  mark(at) { if (at) this.hits[at.ring][at.cell]++; }
+  missing(k) { return this.hits[k].filter(h => h < RINGS[k].need).length; }
+  get share() { const all = RINGS.reduce((t, k) => t + k.n, 0); return 1 - RINGS.reduce((t, k, i) => t + this.missing(i), 0) / all; }
+  advice() {
+    const here = this.now.ring, k = this.missing(here) && this.hits[here].some(h => h) ? here : [0, 1, 2].find(i => this.missing(i)); // finish the circle you're on first
+    if (k === undefined) return 'Every side is covered. Tap Done';
+    if (k === 2) return 'Last one: hold the phone above it, looking straight down';
+    if (this.now.ring !== k) return k ? 'Raise the phone and look down at an angle' : 'Lower the phone so it\'s level with the object';
+    const n = RINGS[k].n; let best = 9;
+    this.hits[k].forEach((h, i) => { if (h < RINGS[k].need) { let d = (i + .5) / n * 2 * Math.PI - this.now.az; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < Math.abs(best)) best = d; } });
+    if (Math.abs(best) < .5) return 'Keep walking slowly around it';
+    return best > 0 ? 'Gap to your left. Walk that way' : 'Gap to your right. Walk that way';
+  }
+  draw() {
+    if (!this.now) return;
+    const c = this.canvas.getContext('2d'), R = 148;
+    c.clearRect(0, 0, 296, 296);
+    RINGS.forEach((k, i) => this.hits[i].forEach((h, j) => {
+      const at = f => Math.PI / 2 + ((j + f) / k.n * 2 * Math.PI - this.now.az), pad = k.n > 1 ? .04 : 0;
+      c.beginPath(); c.arc(R, R, R * k.out, at(pad), at(1 - pad));
+      if (k.in) c.arc(R, R, R * k.in, at(1 - pad), at(pad), true);
+      c.closePath();
+      c.fillStyle = h >= k.need ? '#4cc39d' : h ? '#a8a23c' : 'rgba(255,90,70,.62)'; c.fill();
+    }));
+    const k = RINGS[this.now.ring], y = this.now.ring === 2 ? R : R + R * (k.in + k.out) / 2;
+    c.beginPath(); c.arc(R, y, 13, 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 5; c.strokeStyle = '#111'; c.stroke();
+  }
+}
+
+/* ---- guided camera: takes a photo by itself each time the view has changed enough and the phone is steady ---- */
+const WANT = 70;
+async function camera(scan) {
+  let stream;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser can\'t use the camera here. Open the site in Safari, or use photos you already have.');
+    stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 3840}, height: {ideal: 2160}}});
+  } catch (e) {
+    newScan(scan);
+    app.append(problem(e.name === 'NotAllowedError' ? new Error('Camera access is off. Allow it in Settings > Apps > Safari > Camera, then try again.') : e));
+    return;
+  }
+  const q = new Sender(scan), video = el('video', {autoplay: true, muted: true, playsInline: true});
+  video.srcObject = stream;
+  const hint = el('span'), count = el('span', {className: 'count', textContent: '0 photos'}), flash = el('div', {className: 'flash'});
+  const face = el('i', {textContent: 'Start'}), go = el('button', {className: 'go', ariaLabel: 'Start scanning'}, face);
+  const done = el('button', {className: 'done', textContent: 'Done', disabled: true});
+  const cover = new Coverage();
+  const mine = show(el('div', {className: 'cam'}, video, flash, cover.canvas,
+    el('div', {className: 'top'}, count, el('button', {textContent: 'Cancel', onclick: () => {
+      if (taken && !confirm('Stop this scan? The photos sent so far stay in your list.')) return;
+      q.list.splice(1); home();
+    }})),
+    el('div', {className: 'hint', role: 'status'}, hint),
+    el('div', {className: 'bottom'}, el('span'), go, done)));
+  let on = false, taken = 0, last = 0, shot = null, prev = null, busy = false, best = 0;
+  const tiny = el('canvas', {width: 48, height: 48}), tc = tiny.getContext('2d', {willReadFrequently: true}), crop = el('canvas', {width: 160, height: 160}), cc = crop.getContext('2d', {willReadFrequently: true}), full = el('canvas');
+  const look = () => {
+    tc.drawImage(video, 0, 0, 48, 48);
+    const d = tc.getImageData(0, 0, 48, 48).data, g = new Float32Array(2304);
+    let m = 0;
+    for (let i = 0; i < 2304; i++) m += g[i] = d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11;
+    m /= 2304; for (let i = 0; i < 2304; i++) g[i] -= m;
+    return g;
+  };
+  const crisp = () => { // edge strength in the middle of the picture, at full detail
+    cc.drawImage(video, video.videoWidth / 2 - 160, video.videoHeight / 2 - 160, 320, 320, 0, 0, 160, 160);
+    const d = cc.getImageData(0, 0, 160, 160).data;
+    let t = 0;
+    for (let y = 1; y < 160; y += 2) for (let x = 1; x < 160; x++) { const i = (y * 160 + x) * 4 + 1; t += Math.abs(d[i] - d[i - 4]) + Math.abs(d[i] - d[i - 640]); }
+    return t;
+  };
+  const diff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
+  const guide = () => cover.now ? cover.advice() : taken < 28 ? 'Walk slowly all the way around it, camera level with it' : taken < 56 ? 'Raise the phone and circle it again, looking down' : taken < WANT ? 'Now a few from nearly straight above' : 'That\'s plenty. Tap Done';
+  const say = t => { if (hint.textContent !== t) hint.textContent = t; };
+  say('Fill most of the screen with the object, then tap Start');
+  async function snap(view) {
+    busy = true; shot = view; last = performance.now();
+    const at = cover.now && {ring: cover.now.ring, cell: cover.cell()};
+    const k = Math.min(1, 2400 / Math.max(video.videoWidth, video.videoHeight));
+    full.width = Math.round(video.videoWidth * k); full.height = Math.round(video.videoHeight * k);
+    full.getContext('2d').drawImage(video, 0, 0, full.width, full.height);
+    const b = await new Promise(r => full.toBlob(r, 'image/jpeg', .93));
+    busy = false;
+    if (!b || turn !== mine) return;
+    taken++; q.add(b, true); cover.mark(at);
+    flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
+    count.textContent = taken + ' photos'; go.style.setProperty('--p', (cover.now ? 100 * cover.share : Math.min(100, 100 * taken / WANT)) + '%');
+    done.disabled = taken < 20;
+  }
+  const timer = setInterval(() => {
+    if (!video.videoWidth || busy) return;
+    const now = look(), move = prev ? diff(now, prev) : 99;
+    const sharp = crisp();
+    best = Math.max(best * .96, sharp);
+    prev = now;
+    cover.draw();
+    if (!on) return;
+    if (taken >= 140) { on = false; say('That\'s the most one scan can use. Tap Done'); return; }
+    const since = performance.now() - last, change = shot ? diff(now, shot) : 99;
+    if (move > 14) say('Slow down a little');
+    else if (cover.now ? cover.wanted && since > 250 && change > 2 || since > 700 && change > 13 : since > 400 && (change > 9 || since > 2500 && change > 5)) { if (sharp > best * .7 || since > 2000) { say(guide()); snap(now); } }
+    else if (cover.now) say(cover.advice());
+    else if (since > 5000) say('Keep moving around it');
+    else say(guide());
+  }, 150);
+  let asked = false;
+  go.onclick = async () => { if (!asked) { asked = true; await cover.start(); if (turn !== mine) return; } on = !on; face.textContent = on ? 'Pause' : 'Start'; go.ariaLabel = on ? 'Pause scanning' : 'Start scanning'; say(on ? guide() : 'Paused. Tap Start to carry on'); };
+  done.onclick = () => {
+    const gaps = cover.now ? cover.missing(0) + cover.missing(1) : 0;
+    if (gaps > 4 && !confirm('Some sides are still red on the map, so the model will be a guess there. Finish anyway?')) return;
+    sending(scan, q);
+  };
+  const away = () => { if (document.hidden && on) go.onclick(); };
+  document.addEventListener('visibilitychange', away);
+  stayAwake();
+  cleanup = () => { clearInterval(timer); cover.stop(); document.removeEventListener('visibilitychange', away); stream.getTracks().forEach(t => t.stop()); letSleep(); };
+  stream.getVideoTracks()[0].onended = () => { if (turn === mine) say('The camera stopped. Tap Done to use these photos'); };
+}
+
+/* ---- one scan ---- */
+const remove = s => el('button', {className: 'text danger', textContent: 'Delete scan', onclick: async () => {
+  if (!confirm(`Delete "${s.name}" from the website and your Lenovo? This can't be undone.`)) return;
+  try { await api('delete', {id: s.id}); home(); } catch (e) { app.append(problem(e)); }
+}});
+async function rebuild(id) { try { await api('build', {id}); open(id); } catch (e) { app.append(problem(e)); } }
+
+async function open(id) {
+  let s;
+  try { s = await api('get', {id}); } catch (e) { if (!e.login) show(back(), problem(e)); return; }
+  if (s.state === 'queued' || s.state === 'working') return watch(s);
+  if (s.state === 'done' && s.result) return model(s);
+  show(back(), el('h1', {textContent: s.name}),
+    s.state === 'failed' ? el('p', {className: 'note danger', role: 'alert', textContent: s.message})
+      : el('p', {className: 'dim', textContent: `${s.files} photos or videos sent, not built yet.`}),
+    el('div', {className: 'stack'}, el('button', {textContent: 'Add more photos', onclick: () => newScan(s)}),
+      s.files ? el('button', {className: 'plain', textContent: s.state === 'failed' ? 'Try again with these photos' : 'Build it now', onclick: () => rebuild(id)}) : null), remove(s));
+}
+
+function watch(s) {
+  const fill = el('i'), msg = el('p', {role: 'status'}), off = el('div');
+  const draw = x => { fill.style.width = x.percent + '%'; if (msg.textContent !== x.message) msg.textContent = x.message; off.replaceChildren(...(x.online ? [] : [offline()])); };
+  const mine = show(back(), el('h1', {textContent: s.name}), el('div', {className: 'bar'}, fill), msg, off,
+    el('p', {className: 'small dim', textContent: 'You can close this. The model will be here when it\'s done.'}), remove(s));
+  draw(s);
+  (async () => {
+    while (turn === mine) {
+      await wait(5000);
+      if (turn !== mine || document.hidden) continue;
+      try {
+        const x = await api('get', {id: s.id});
+        if (turn !== mine) return;
+        if (x.state !== 'queued' && x.state !== 'working') return open(s.id);
+        draw(x);
+      } catch (e) { if (e.gone) return home(); }
+    }
+  })();
+}
+
+/* ---- finished model ---- */
+function resize(buf, k) { // scales a binary STL
+  const v = new DataView(buf), n = v.getUint32(80, true);
+  for (let t = 0, o = 84; t < n; t++, o += 50) for (let j = 12; j < 48; j += 4) v.setFloat32(o + j, v.getFloat32(o + j, true) * k, true);
+  return buf;
+}
+function model(s) {
+  const r = s.result, stage = el('div', {className: 'stage', role: 'img', ariaLabel: '3D preview of ' + s.name});
+  const measure = el('select', {id: 'measure'}, ...(r.flat_base ? [['height', 'Height'], ['width', 'Widest across']] : []).concat([['longest', 'Longest length']]).map(([v, t]) => el('option', {value: v, textContent: t})));
+  const num = el('input', {type: 'number', id: 'mm', inputMode: 'decimal', min: 0.01, step: 'any'});
+  const unit = el('select', {id: 'unit'}, el('option', {value: 1, textContent: 'mm'}), el('option', {value: 25.4, textContent: 'in'}));
+  const size = el('p', {className: 'small dim'}), err = el('div');
+  const save = el('button', {textContent: 'Save STL'}), set = el('button', {textContent: 'Set size'});
+  let file = null, mine;
+  const draw = () => {
+    const z = s.size;
+    save.style.display = z ? '' : 'none'; set.className = z ? 'plain' : ''; set.textContent = z ? 'Change size' : 'Set size';
+    if (!z) { size.textContent = 'Photos can\'t show real size. Measure the object and enter one number.'; return; }
+    const k = z.mm / r.spans[z.measure], f = n => (n * k).toFixed(1);
+    size.textContent = r.flat_base ? `Prints ${f(r.spans.height)} mm tall, ${f(r.spans.width)} mm at its widest.` : `Prints ${f(r.spans.longest)} mm at its longest.`;
+    prepare(k);
+  };
+  async function prepare(k) { // fetched ahead, because the iPhone only opens its share sheet straight from a tap
+    const want = {}; file = want; save.disabled = true; save.textContent = 'Getting STL…';
+    try {
+      const a = await fetch(`api.php?a=file&what=model&id=${s.id}`);
+      if (!a.ok || (a.headers.get('Content-Type') || '').includes('json')) throw 0;
+      const buf = resize(await a.arrayBuffer(), k);
+      if (file !== want || turn !== mine) return;
+      file = new File([buf], (s.name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'scan') + '.stl', {type: 'model/stl'});
+      save.disabled = false; save.textContent = 'Save STL';
+    } catch {
+      if (file !== want || turn !== mine) return;
+      save.textContent = 'Save STL'; err.replaceChildren(problem(new Error('The STL didn\'t download. Check your signal and open this scan again.')));
+    }
+  }
+  save.onclick = async () => {
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({files: [file]})) {
+      try { await navigator.share({files: [file]}); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const u = URL.createObjectURL(file); const a = el('a', {href: u, download: file.name}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  };
+  set.onclick = async () => {
+    err.replaceChildren();
+    const v = parseFloat(num.value) * unit.value;
+    if (!(v > 0)) { err.append(problem(new Error('Enter the measurement as a number.'))); num.focus(); return; }
+    try { s = await api('size', {id: s.id, measure: measure.value, mm: v}); draw(); } catch (e) { err.append(problem(e)); }
+  };
+  if (s.size) { measure.value = s.size.measure; num.value = +s.size.mm.toFixed(2); }
+  mine = show(back(), el('h1', {textContent: s.name}), stage,
+    r.solid ? null : el('p', {className: 'note', textContent: 'This model has gaps. Most slicers can repair them, but check the preview before printing.'}),
+    r.guessed >= 1 ? el('p', {className: 'note small key'}, el('i'), el('span', {textContent: `Red areas (${Math.round(r.guessed)}% of the surface) weren't scanned well, so their shape is a guess. If the object hasn't moved, add photos of those spots and rebuild.`})) : null,
+    el('div', {className: 'row'}, el('div', {}, el('label', {htmlFor: 'measure', textContent: 'Measured'}), measure), el('div', {}, el('label', {htmlFor: 'mm', textContent: 'Size'}), num), el('div', {}, el('label', {htmlFor: 'unit', textContent: 'Unit'}), unit)),
+    size, err, el('div', {className: 'stack'}, save, set),
+    el('p', {className: 'small dim', style: 'margin-top:20px', textContent: `Built from ${r.used} of ${r.photos} photos in ${Math.max(1, Math.round(r.seconds / 60))} min.`}),
+    el('button', {className: 'text', textContent: 'Add photos and rebuild', onclick: () => newScan(s)}), remove(s));
+  draw();
+  viewer(stage, `api.php?a=file&what=preview&id=${s.id}&v=${s.built}`, mine);
+}
+async function viewer(stage, url, mine) {
+  try {
+    const T = await import('./viewer.js');
+    const geo = await new T.STLLoader().loadAsync(url);
+    if (turn !== mine) return;
+    geo.computeBoundingSphere();
+    const {center: c, radius: R} = geo.boundingSphere;
+    const ren = new T.WebGLRenderer({antialias: true, alpha: true});
+    ren.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const scene = new T.Scene(), cam = new T.PerspectiveCamera(35, 1, R / 50, R * 50);
+    const mesh = new T.Mesh(geo, new T.MeshStandardMaterial(geo.hasColors ? {vertexColors: true, roughness: .75} : {color: 0xd98a4e, roughness: .75}));
+    mesh.position.copy(c).negate();
+    const turntable = new T.Group(); turntable.add(mesh); turntable.rotation.x = -Math.PI / 2; scene.add(turntable);
+    scene.add(new T.HemisphereLight(0xffffff, 0x667770, 1.6));
+    const key = new T.DirectionalLight(0xffffff, 2.4); key.position.set(-1, 1.4, 1.2); scene.add(key);
+    cam.position.set(R * 1.6, R * 1.1, R * 3.1);
+    const ctl = new T.OrbitControls(cam, ren.domElement);
+    ctl.enablePan = false; ctl.minDistance = R * 1.3; ctl.maxDistance = R * 8;
+    const paint = () => ren.render(scene, cam);
+    const fit = () => { const w = stage.clientWidth, h = stage.clientHeight; ren.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); paint(); };
+    ctl.addEventListener('change', paint);
+    stage.append(ren.domElement);
+    const ro = new ResizeObserver(fit); ro.observe(stage);
+    cleanup = () => { ro.disconnect(); ctl.dispose(); geo.dispose(); ren.dispose(); ren.forceContextLoss(); };
+  } catch (e) { stage.append(el('p', {style: 'padding:20px', textContent: 'The preview didn\'t load, but you can still save the STL.'})); }
+}
+door();
+</script>
+</body>
+</html>
